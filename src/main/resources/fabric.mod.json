@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "tunebox",
+  "version": "${version}",
+  "name": "Tunebox",
+  "description": "A music menu for Minecraft. Shows and controls the music that plays in your browser, like Spotify in Brave. Not made by Spotify.",
+  "authors": ["itzelyar"],
+  "license": "MIT",
+  "icon": "assets/tunebox/icon.png",
+  "environment": "client",
+  "entrypoints": { "client": ["com.tunebox.Tunebox"] },
+  "depends": { "fabricloader": ">=0.18.0", "minecraft": "~26.2", "java": ">=25", "fabric-api": "*" }
+}
