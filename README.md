@@ -6,10 +6,13 @@ Tunebox isn't made by Spotify and isn't connected to it.
 
 ## What it does
 
-- **M** opens the menu
+- **M** opens a small menu that you can see through
 - Play, pause, next, back, and jump to another part of the song
 - Your playlists on the left: copy a playlist link in Spotify, then click the green **+**
-- Search: type something and press Enter, and it opens in Brave
+- Folders: put songs together in your own folders. Click the folder button to make one, then "+ This song", or copy the link of a song and click "+ Copied link"
+- Search: type something and press Enter twice, and it opens in Brave
+- Everything that opens Brave needs a double click
+- The menu closes by itself when another player comes close (16 blocks, and you can see him) or when somebody hits you. The sword button turns this on or off, and the distance is in `config/tunebox/tunebox.json`
 - A list of the songs you heard last
 - A small box on the screen with the song. Move it or turn it off with the button at the top right of the menu
 - Numpad **5** = play / pause, **6** = next song, **4** = last song. You can change all keys in the Minecraft controls

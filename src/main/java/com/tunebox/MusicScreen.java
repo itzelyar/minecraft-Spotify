@@ -9,50 +9,85 @@ import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 
 /**
- * The big menu. Left: your playlists. Middle: the song and what you have heard. Top: search. Bottom: the player.
+ * The menu: a small window that you can see through. Left: your playlists and folders. Middle: the song and what you have
+ * heard, or a folder. Top: search. Bottom: the player.
  * Everything that can be clicked is collected while it is drawn, so a button is always exactly where you see it.
+ * Everything that opens the browser needs a double click.
  */
 public final class MusicScreen extends Screen {
     static boolean isOpen;
     private static String lastSearch = "";
 
+    private enum Page { HOME, FOLDER, CHOOSE }
+
+    // these stay when the menu is closed, so you can go on after a fight
+    private static Page page = Page.HOME;
+    private static Settings.Folder folder;
+    /** The song that is looking for a folder. */
+    private static Settings.Song chosen;
+
     private record Button(int x, int y, int w, int h, Runnable action) {
         boolean has(double mx, double my) { return mx >= this.x && mx < this.x + this.w && my >= this.y && my < this.y + this.h; }
     }
 
-    private static final int GAP = 5, TOP = 30, BOTTOM = 46, ROW = 26, SONG_ROW = 15;
+    private static final int WIDTH = 336, HEIGHT = 206, GAP = 4, TOP = 26, BOTTOM = 40, ROW = 20, SONG_ROW = 14, DOUBLE_CLICK = 450;
 
     private final List<Button> buttons = new ArrayList<>();
-    private EditBox search;
+    private EditBox search, name;
     private double scrollLists, scrollSongs;
     private String message = "";
     private long messageUntil;
-    private int side;
+    private int left, top, wide, high, side;
     private int mouseX, mouseY;
+    // the first click of a double click
+    private String clicked = "";
+    private long clickedAt;
+    // the players that were already here when you opened the menu
+    private Set<UUID> known;
+    private int lastHurt;
 
     public MusicScreen() { super(Component.translatable("gui.tunebox.title")); }
 
     @Override
     protected void init() {
         isOpen = true;
-        this.side = Math.clamp(this.width / 4, 92, 170);
-        int w = Math.clamp(this.width / 2 - 60, 110, 260);
-        this.search = new EditBox(this.font, (this.width - w) / 2 + 20, 11, w - 28, 12, Component.translatable("gui.tunebox.search"));
-        this.search.setBordered(false);
-        this.search.setMaxLength(200);
-        Component hint = Component.translatable("gui.tunebox.search");
-        this.search.setHint(this.font.width(hint) < w - 32 ? hint : Component.translatable("gui.tunebox.search_short"));
+        this.wide = Math.min(WIDTH, this.width - 8);
+        this.high = Math.min(HEIGHT, this.height - 8);
+        this.left = (this.width - this.wide) / 2;
+        this.top = (this.height - this.high) / 2;
+        this.side = Math.clamp(this.wide * 3 / 10, 80, 104);
+
+        int w = this.wide - 176;
+        this.search = this.field(this.left + 90, this.top + 9, w, 200, "search");
         this.search.setValue(lastSearch);
         this.search.setResponder(text -> lastSearch = text);
-        this.addRenderableWidget(this.search);
+        this.name = this.field(this.left + this.side + GAP * 2 + 24, this.top + TOP + 7, this.wide - this.side - GAP * 3 - 62, 40, "folder_name");
+        if (folder != null && !Settings.data.folders.contains(folder)) folder = null;
+        if (page == Page.FOLDER && folder == null || page == Page.CHOOSE && chosen == null) page = Page.HOME;
+        this.name.setValue(folder == null ? "" : folder.name);
+        this.name.setResponder(text -> { if (folder != null) folder.name = text; });
+        this.name.visible = page == Page.FOLDER;
+    }
+
+    private EditBox field(int x, int y, int w, int length, String hint) {
+        Component text = Component.translatable("gui.tunebox." + hint);
+        EditBox box = new EditBox(this.font, x, y, w, 12, text);
+        box.setBordered(false);
+        box.setMaxLength(length);
+        box.setHint(text.copy().withStyle(s -> s.withColor(0xC4CCD3)));
+        return this.addRenderableWidget(box);
     }
 
     @Override
     public void removed() {
         isOpen = false;
+        Settings.save();
         super.removed();
     }
 
@@ -63,13 +98,59 @@ public final class MusicScreen extends Screen {
 
     private void say(String text) {
         this.message = text;
-        this.messageUntil = System.currentTimeMillis() + 6000;
+        this.messageUntil = System.currentTimeMillis() + 5000;
+    }
+
+    private void go(Page to, Settings.Folder which) {
+        page = to;
+        folder = which;
+        this.scrollSongs = 0.0;
+        this.setFocused(null);
+        this.name.setValue(which == null ? "" : which.name);
+        this.name.moveCursorToStart(false);
+        this.name.visible = to == Page.FOLDER;
+    }
+
+    // ------------------------------------------------------------------ fights
+
+    /** Closes the menu when a player that you can see comes close, or when somebody hits you. */
+    @Override
+    public void tick() {
+        super.tick();
+        var me = this.minecraft.player;
+        if (me == null || this.minecraft.level == null) return;
+        boolean hurt = me.hurtTime > this.lastHurt, first = this.known == null;
+        this.lastHurt = me.hurtTime;
+        if (first) this.known = new HashSet<>();
+        String who = null;
+        double near = Settings.data.closeBlocks;
+        for (var other : this.minecraft.level.players()) {
+            if (other == me) continue;
+            double distance = other.distanceTo(me);
+            if (distance > near + 4.0) this.known.remove(other.getUUID()); // when he comes back, it counts again
+            if (distance > near || other.isSpectator() || !other.isAlive() || other.isInvisibleTo(me) || !me.hasLineOfSight(other)) continue;
+            if (this.known.add(other.getUUID()) && !first) who = other.getName().getString();
+        }
+        if (!Settings.data.closeForPlayers || who == null && (!hurt || first)) return;
+        MusicHud.say(who != null ? tr("player_close", who) : tr("hurt"));
+        this.onClose();
     }
 
     // ------------------------------------------------------------------ what the buttons do
 
-    /** Opens a page in Brave. The old song is paused, so two songs never play at once. */
+    /** True when this is the second click on the same thing. */
+    private boolean twice(String what, String hint) {
+        long now = System.currentTimeMillis();
+        boolean second = this.clicked.equals(what) && now - this.clickedAt < DOUBLE_CLICK;
+        this.clicked = second ? "" : what;
+        this.clickedAt = now;
+        if (!second) this.say(tr(hint));
+        return second;
+    }
+
+    /** Opens a page in Brave with a double click. The old song is paused, so two songs never play at once. */
     private void open(String link) {
+        if (!this.twice(link, "twice")) return;
         Player.Now now = Player.now;
         if (now != null && now.playing()) Player.send("pause");
         Links.open(link);
@@ -81,11 +162,14 @@ public final class MusicScreen extends Screen {
         if (words.isEmpty()) return;
         String link = Links.clean(words);
         this.open(link != null ? link : Links.search(words));
+        if (!this.clicked.isEmpty()) this.say(tr("enter_twice"));
     }
+
+    private String copiedLink() { return Links.clean(this.minecraft.keyboardHandler.getClipboard()); }
 
     /** Takes the link that you have copied in Spotify. */
     private void addPlaylist() {
-        String link = Links.clean(this.minecraft.keyboardHandler.getClipboard());
+        String link = this.copiedLink();
         if (link == null) {
             this.say(tr("copy_first"));
             return;
@@ -114,10 +198,61 @@ public final class MusicScreen extends Screen {
         this.say(tr("removed", playlist.name));
     }
 
+    private Settings.Folder newFolder() {
+        Settings.Folder f = new Settings.Folder();
+        f.name = tr("new_folder", Settings.data.folders.size() + 1);
+        Settings.data.folders.add(f);
+        Settings.save();
+        return f;
+    }
+
+    private void deleteFolder() {
+        if (!this.twice("delete", "delete_twice")) return;
+        this.say(tr("removed", folder.name));
+        Settings.data.folders.remove(folder);
+        Settings.save();
+        this.go(Page.HOME, null);
+    }
+
+    private void choose(Settings.Song song) {
+        chosen = song;
+        this.go(Page.CHOOSE, null);
+    }
+
+    private void put(Settings.Song song, Settings.Folder into) {
+        for (Settings.Song s : into.songs) {
+            if (s.isSame(song)) {
+                this.say(tr("already", song.title));
+                return;
+            }
+        }
+        into.songs.add(Settings.Song.of(song.title, song.artist, song.link));
+        Settings.save();
+        this.say(tr("put", song.title, into.name));
+    }
+
+    /** Puts the song into this folder whose link you have copied. That opens exactly this song later. */
+    private void putCopied() {
+        String link = this.copiedLink();
+        if (link == null || !link.contains("/track/")) {
+            this.say(tr("copy_song"));
+            return;
+        }
+        Settings.Folder into = folder;
+        this.say(tr("loading"));
+        Links.ask(link, (title, cover) -> this.put(Settings.Song.of(title == null ? tr("a_song") : title, "", link), into));
+    }
+
     private void moveBox() {
         Settings.data.box = (Settings.data.box + 1) % (Settings.OFF + 1);
         Settings.save();
         this.say(tr("box." + Settings.data.box));
+    }
+
+    private void switchClose() {
+        Settings.data.closeForPlayers = !Settings.data.closeForPlayers;
+        Settings.save();
+        this.say(tr(Settings.data.closeForPlayers ? "close_on" : "close_off"));
     }
 
     // ------------------------------------------------------------------ input
@@ -139,16 +274,23 @@ public final class MusicScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mx, double my, double scrollX, double scrollY) {
-        if (mx < this.side + GAP) this.scrollLists -= scrollY * ROW;
+        if (mx < this.left + this.side + GAP) this.scrollLists -= scrollY * ROW;
         else this.scrollSongs -= scrollY * SONG_ROW * 2;
         return true;
     }
 
     @Override
     public boolean keyPressed(KeyEvent event) {
+        boolean enter = event.key() == 257 || event.key() == 335;
         if (this.search.isFocused()) {
-            if (event.key() == 257 || event.key() == 335) { // Enter
+            if (enter) {
                 this.doSearch();
+                return true;
+            }
+        } else if (this.name.isFocused()) {
+            if (enter) {
+                this.setFocused(null);
+                Settings.save();
                 return true;
             }
         } else if (Tunebox.openKey.matches(event)) { // the same key closes the menu
@@ -167,177 +309,264 @@ public final class MusicScreen extends Screen {
 
     private void click(int x, int y, int w, int h, Runnable action) { this.buttons.add(new Button(x, y, w, h, action)); }
 
+    /** No dark background: you still see your enemy. */
     @Override
-    public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) { g.fill(0, 0, this.width, this.height, 0xF0000000); }
+    public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) { }
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
         this.mouseX = mouseX;
         this.mouseY = mouseY;
         this.buttons.clear();
-        this.top(g);
-        this.playlists(g, GAP, TOP, this.side, this.height - TOP - BOTTOM - GAP);
-        this.middle(g, this.side + GAP * 2, TOP, this.width - this.side - GAP * 3, this.height - TOP - BOTTOM - GAP);
-        this.player(g, this.height - BOTTOM);
+        Ui.box(g, this.left, this.top, this.wide, this.high, Ui.WINDOW);
+        this.head(g);
+        int y = this.top + TOP, h = this.high - TOP - BOTTOM;
+        this.lists(g, this.left + GAP, y, this.side, h);
+        int x = this.left + this.side + GAP * 2, w = this.wide - this.side - GAP * 3;
+        Ui.box(g, x, y, w, h, Ui.PANEL);
+        boolean speaking = System.currentTimeMillis() < this.messageUntil;
+        int room = h - (speaking ? 18 : 3);
+        switch (page) {
+            case HOME -> this.home(g, x, y, w, room);
+            case FOLDER -> this.folder(g, x, y, w, room);
+            case CHOOSE -> this.choose(g, x, y, w, room);
+        }
+        if (speaking) {
+            Ui.box(g, x + 3, y + h - 16, w - 6, 14, Ui.CARD);
+            Ui.text(g, this.font, this.message, x + 8, y + h - 13, w - 16, Ui.LIGHT_GREEN);
+        }
+        this.player(g, this.top + this.high - BOTTOM);
         super.extractRenderState(g, mouseX, mouseY, partialTick);
     }
 
-    private void top(GuiGraphicsExtractor g) {
-        Ui.icon(g, "logo", 7, 7, 16);
-        if (this.width > 330) Ui.text(g, this.font, "Tunebox", 27, 11, 60, Ui.WHITE);
-        int x = this.search.getX() - 20, w = this.search.getWidth() + 28;
-        Ui.box(g, x, 5, w, 20, this.search.isFocused() ? Ui.HOVER : Ui.CARD);
-        Ui.icon(g, "search", x + 6, 10, 10);
-        int right = this.width - 24;
-        if (this.over(right, 6, 18, 18)) Ui.box(g, right, 6, 18, 18, Ui.HOVER);
-        Ui.icon(g, "close", right + 4, 10, 10);
-        this.click(right, 6, 18, 18, this::onClose);
-        right -= 22;
-        if (this.over(right, 6, 18, 18)) {
-            Ui.box(g, right, 6, 18, 18, Ui.HOVER);
-            g.setTooltipForNextFrame(this.font, Component.translatable("gui.tunebox.box"), this.mouseX, this.mouseY);
+    /** A small button with a picture, and a text when the mouse is on it. */
+    private void small(GuiGraphicsExtractor g, String icon, int x, int y, int size, String tooltip, Runnable action) {
+        if (this.over(x, y, size, size)) {
+            Ui.box(g, x, y, size, size, Ui.HOVER);
+            if (tooltip != null) g.setTooltipForNextFrame(this.font, Component.literal(tooltip), this.mouseX, this.mouseY);
         }
-        Ui.icon(g, Settings.data.box == Settings.OFF ? "box_off" : "box", right + 3, 9, 12);
-        this.click(right, 6, 18, 18, this::moveBox);
+        else if (tooltip != null) Ui.box(g, x, y, size, size, Ui.CARD);
+        int s = size - 6;
+        Ui.icon(g, icon, x + 3, y + 3, s);
+        this.click(x, y, size, size, action);
     }
 
-    private void playlists(GuiGraphicsExtractor g, int x, int y, int w, int h) {
-        Ui.box(g, x, y, w, h, Ui.PANEL);
-        Ui.text(g, this.font, tr("playlists"), x + 7, y + 8, w - 32, Ui.WHITE);
-        int plus = x + w - 22;
-        Ui.box(g, plus, y + 4, 16, 16, this.over(plus, y + 4, 16, 16) ? Ui.LIGHT_GREEN : Ui.GREEN);
-        Ui.icon(g, "plus", plus + 4, y + 8, 8);
-        if (this.over(plus, y + 4, 16, 16)) g.setTooltipForNextFrame(this.font, Component.translatable("gui.tunebox.add"), this.mouseX, this.mouseY);
-        this.click(plus, y + 4, 16, 16, this::addPlaylist);
+    private void green(GuiGraphicsExtractor g, String icon, int x, int y, String tooltip, Runnable action) {
+        boolean over = this.over(x, y, 14, 14);
+        Ui.box(g, x, y, 14, 14, over ? Ui.LIGHT_GREEN : Ui.GREEN);
+        Ui.icon(g, icon, x + 3, y + 3, 8);
+        if (over) g.setTooltipForNextFrame(this.font, Component.literal(tooltip), this.mouseX, this.mouseY);
+        this.click(x, y, 14, 14, action);
+    }
 
-        int top = y + 24, bottom = y + h - 3, rows = Settings.data.playlists.size() + 1;
-        this.scrollLists = Math.clamp(this.scrollLists, 0.0, Math.max(0.0, rows * ROW - (bottom - top)));
-        g.enableScissor(x, top, x + w, bottom);
+    private void head(GuiGraphicsExtractor g) {
+        int x = this.left, y = this.top;
+        Ui.icon(g, "logo", x + 6, y + 6, 14);
+        Ui.text(g, this.font, "Tunebox", x + 23, y + 9, 46, Ui.WHITE);
+        int sx = this.search.getX() - 18, sw = this.search.getWidth() + 24;
+        Ui.box(g, sx, y + 5, sw, 16, this.search.isFocused() ? Ui.HOVER : Ui.CARD);
+        Ui.icon(g, "search", sx + 5, y + 8, 9);
+        int right = x + this.wide - 20;
+        this.small(g, "close", right, y + 5, 16, null, this::onClose);
+        this.small(g, Settings.data.box == Settings.OFF ? "box_off" : "box", right - 18, y + 5, 16, tr("box"), this::moveBox);
+        this.small(g, Settings.data.closeForPlayers ? "sword_on" : "sword", right - 36, y + 5, 16, tr("close", tr(Settings.data.closeForPlayers ? "on" : "off")), this::switchClose);
+    }
+
+    /** One line on the left side. Returns true when the mouse is on it. */
+    private boolean line(GuiGraphicsExtractor g, int x, int w, int y, int from, int to, Runnable action) {
+        int a = Math.max(from, y), b = Math.min(to, y + ROW);
+        boolean over = this.over(x + 2, a, w - 4, b - a);
+        if (over) Ui.box(g, x + 2, y, w - 4, ROW - 1, Ui.HOVER);
+        this.click(x + 2, a, w - 4, b - a, action);
+        return over;
+    }
+
+    private void lists(GuiGraphicsExtractor g, int x, int y, int w, int h) {
+        Ui.box(g, x, y, w, h, Ui.PANEL);
+        Ui.text(g, this.font, tr("library"), x + 6, y + 6, w - 42, Ui.WHITE);
+        this.green(g, "plus", x + w - 18, y + 3, tr("add"), this::addPlaylist);
+        this.green(g, "folder_plus", x + w - 34, y + 3, tr("add_folder"), () -> {
+            this.go(Page.FOLDER, this.newFolder());
+            this.setFocused(this.name);
+            this.name.moveCursorToEnd(false);
+            this.name.setHighlightPos(0);
+        });
+
+        List<Settings.Folder> folders = Settings.data.folders;
+        List<Settings.Playlist> playlists = Settings.data.playlists;
+        int from = y + 20, to = y + h - 3, rows = 1 + folders.size() + playlists.size();
+        this.scrollLists = Math.clamp(this.scrollLists, 0.0, Math.max(0.0, rows * ROW - (to - from)));
+        g.enableScissor(x, from, x + w, to);
         for (int i = 0; i < rows; i++) {
-            int ry = top + i * ROW - (int) this.scrollLists;
-            if (ry + ROW <= top || ry >= bottom) continue;
-            boolean over = this.over(x + 3, Math.max(top, ry), w - 6, Math.min(bottom, ry + ROW) - Math.max(top, ry));
-            if (over) Ui.box(g, x + 3, ry, w - 6, ROW - 1, Ui.HOVER);
-            int visible = Math.min(bottom, ry + ROW) - Math.max(top, ry);
+            int ry = from + i * ROW - (int) this.scrollLists;
+            if (ry + ROW <= from || ry >= to) continue;
             if (i == 0) { // always there
-                Ui.icon(g, "heart", x + 6, ry + 3, 20);
-                Ui.text(g, this.font, tr("liked"), x + 30, ry + 9, w - 38, Ui.WHITE);
-                this.click(x + 3, Math.max(top, ry), w - 6, visible, () -> this.open(Links.LIKED));
-                continue;
-            }
-            Settings.Playlist p = Settings.data.playlists.get(i - 1);
-            Ui.cover(g, Pictures.ofLink(p.cover), x + 6, ry + 3, 20);
-            Ui.text(g, this.font, p.name, x + 30, ry + 9, w - 38 - (over ? 14 : 0), Ui.WHITE);
-            this.click(x + 3, Math.max(top, ry), w - 6, visible, () -> this.open(p.link));
-            if (over) {
-                Ui.icon(g, "close", x + w - 17, ry + 9, 8);
-                this.click(x + w - 21, Math.max(top, ry), 16, visible, () -> this.remove(p));
+                this.line(g, x, w, ry, from, to, () -> this.open(Links.LIKED));
+                Ui.icon(g, "heart", x + 4, ry + 2, 15);
+                Ui.text(g, this.font, tr("liked"), x + 23, ry + 6, w - 28, Ui.WHITE);
+            } else if (i <= folders.size()) {
+                Settings.Folder f = folders.get(i - 1);
+                this.line(g, x, w, ry, from, to, () -> this.go(Page.FOLDER, f));
+                Ui.icon(g, "folder", x + 4, ry + 2, 15);
+                Ui.text(g, this.font, f.name, x + 23, ry + 6, w - 28, page == Page.FOLDER && folder == f ? Ui.LIGHT_GREEN : Ui.WHITE);
+            } else {
+                Settings.Playlist p = playlists.get(i - 1 - folders.size());
+                boolean over = this.line(g, x, w, ry, from, to, () -> this.open(p.link));
+                Ui.cover(g, Pictures.ofLink(p.cover), x + 4, ry + 2, 15);
+                Ui.text(g, this.font, p.name, x + 23, ry + 6, w - 28 - (over ? 12 : 0), Ui.WHITE);
+                if (over) {
+                    int a = Math.max(from, ry), b = Math.min(to, ry + ROW);
+                    Ui.icon(g, "close", x + w - 14, ry + 6, 7);
+                    this.click(x + w - 17, a, 14, b - a, () -> this.remove(p));
+                }
             }
         }
         g.disableScissor();
-        if (Settings.data.playlists.isEmpty()) {
-            int ty = top + ROW + 6;
-            for (var line : this.font.split(Component.translatable("gui.tunebox.how"), w - 14)) {
-                if (ty + 9 > bottom) break;
-                g.text(this.font, line, x + 7, ty, Ui.GREY, false);
-                ty += 10;
+        if (playlists.isEmpty()) {
+            int ty = from + rows * ROW + 4;
+            for (var line : this.font.split(Component.translatable("gui.tunebox.how"), w - 12)) {
+                if (ty + 9 > to) break;
+                g.text(this.font, line, x + 6, ty, Ui.GREY, true);
+                ty += 9;
             }
         }
     }
 
-    private void middle(GuiGraphicsExtractor g, int x, int y, int w, int h) {
-        Ui.box(g, x, y, w, h, Ui.PANEL);
+    /** A list of songs. The small button at the end of a line is different on every page. */
+    private void songs(GuiGraphicsExtractor g, List<Settings.Song> songs, int x, int from, int w, int to, String icon, java.util.function.Consumer<Settings.Song> button, String empty) {
+        this.scrollSongs = Math.clamp(this.scrollSongs, 0.0, Math.max(0.0, songs.size() * SONG_ROW - (to - from)));
+        if (to - from < 8) return;
+        if (songs.isEmpty()) {
+            int ty = from + 3;
+            for (var line : this.font.split(Component.translatable("gui.tunebox." + empty), w - 14)) {
+                if (ty + 9 > to) break;
+                g.text(this.font, line, x + 7, ty, Ui.GREY, true);
+                ty += 10;
+            }
+            return;
+        }
+        g.enableScissor(x, from, x + w, to);
+        for (int i = 0; i < songs.size(); i++) {
+            int ry = from + i * SONG_ROW - (int) this.scrollSongs;
+            if (ry + SONG_ROW <= from || ry >= to) continue;
+            Settings.Song song = songs.get(i);
+            int a = Math.max(from, ry), b = Math.min(to, ry + SONG_ROW), half = song.artist.isEmpty() ? w - 28 : (w - 28) * 3 / 5;
+            boolean over = this.over(x + 3, a, w - 6, b - a);
+            if (over) Ui.box(g, x + 3, ry, w - 6, SONG_ROW, Ui.HOVER);
+            int end = over ? 14 : 0;
+            Ui.text(g, this.font, String.valueOf(i + 1), x + 6, ry + 3, 14, Ui.GREY);
+            Ui.text(g, this.font, song.title, x + 20, ry + 3, half - 5 - (song.artist.isEmpty() ? end : 0), Ui.WHITE);
+            if (!song.artist.isEmpty()) Ui.text(g, this.font, song.artist, x + 20 + half, ry + 3, w - 26 - half - end, Ui.GREY);
+            this.click(x + 3, a, w - 6, b - a, () -> this.open(song.page()));
+            if (over) {
+                Ui.icon(g, icon, x + w - 16, ry + 2, 10);
+                this.click(x + w - 19, a, 16, b - a, () -> button.accept(song));
+            }
+        }
+        g.disableScissor();
+    }
+
+    private void home(GuiGraphicsExtractor g, int x, int y, int w, int h) {
         Player.Now now = Player.now;
-        int size = Math.clamp(h / 2 - 14, 40, 110), textX = x + size + 18, room = w - size - 26;
+        int size = 44, textX = x + size + 12, room = w - size - 18;
         if (now != null && !now.title().isBlank()) {
-            Ui.cover(g, Pictures.ofSong(now.key()), x + 8, y + 8, size);
-            int ty = y + 8 + Math.max(0, size / 2 - 22);
-            Ui.text(g, this.font, tr(now.playing() ? "playing" : "paused", now.appName()), textX, ty, room, Ui.GREEN);
-            Ui.bigText(g, this.font, now.title(), textX, ty + 13, room, Ui.WHITE, room > 150 ? 1.6F : 1.2F);
-            Ui.text(g, this.font, now.artist(), textX, ty + 31, room, Ui.GREY);
+            Ui.cover(g, Pictures.ofSong(now.key()), x + 6, y + 6, size);
+            Ui.text(g, this.font, tr(now.playing() ? "playing" : "paused", now.appName()), textX, y + 8, room - 18, Ui.LIGHT_GREEN);
+            Ui.bigText(g, this.font, now.title(), textX, y + 20, room, Ui.WHITE, 1.25F);
+            Ui.text(g, this.font, now.artist(), textX, y + 36, room, Ui.GREY);
+            this.small(g, "folder_add", x + w - 20, y + 4, 16, tr("put_in"), () -> this.choose(Settings.Song.of(now.title(), now.artist(), "")));
         } else {
-            Ui.cover(g, null, x + 8, y + 8, size);
+            Ui.cover(g, null, x + 6, y + 6, size);
             String key = switch (Player.status) {
                 case STARTING -> "starting";
                 case NOT_WINDOWS -> "not_windows";
                 case BROKEN -> "broken";
                 case READY -> "nothing";
             };
-            int ty = y + 10;
+            int ty = y + 7;
             for (var line : this.font.split(Component.translatable("gui.tunebox." + key), room)) {
-                if (ty > y + size - 20) break;
-                g.text(this.font, line, textX, ty, Ui.WHITE, false);
+                if (ty > y + size - 14) break;
+                g.text(this.font, line, textX, ty, Ui.WHITE, true);
                 ty += 10;
             }
-            if (Player.status == Player.Status.READY) {
-                String text = tr("open");
-                int bw = this.font.width(text) + 16, by = Math.min(ty + 5, y + size - 8);
-                Ui.box(g, textX, by, bw, 16, this.over(textX, by, bw, 16) ? Ui.LIGHT_GREEN : Ui.GREEN);
-                g.text(this.font, text, textX + 8, by + 4, Ui.BLACK, false);
-                this.click(textX, by, bw, 16, () -> this.open(Links.HOME));
-            }
+            if (Player.status == Player.Status.READY) this.button(g, tr("open"), textX, y + size - 9, () -> this.open(Links.HOME));
         }
+        int from = y + size + 13;
+        Ui.text(g, this.font, tr("history"), x + 6, from, w - 12, Ui.WHITE);
+        this.songs(g, Settings.data.history, x, from + 11, w, y + h, "folder_add", this::choose, "no_history");
+    }
 
-        boolean speaking = System.currentTimeMillis() < this.messageUntil;
-        int top = y + size + 16;
-        Ui.text(g, this.font, tr("history"), x + 8, top, w - 16, Ui.WHITE);
-        top += 13;
-        int bottom = y + h - (speaking ? 20 : 4), rows = Settings.data.history.size();
-        this.scrollSongs = Math.clamp(this.scrollSongs, 0.0, Math.max(0.0, rows * SONG_ROW - (bottom - top)));
-        if (bottom > top) {
-            g.enableScissor(x, top, x + w, bottom);
-            for (int i = 0; i < rows; i++) {
-                int ry = top + i * SONG_ROW - (int) this.scrollSongs;
-                if (ry + SONG_ROW <= top || ry >= bottom) continue;
-                Settings.Song song = Settings.data.history.get(i);
-                int from = Math.max(top, ry), visible = Math.min(bottom, ry + SONG_ROW) - from, half = (w - 34) * 3 / 5;
-                if (this.over(x + 4, from, w - 8, visible)) Ui.box(g, x + 4, ry, w - 8, SONG_ROW, Ui.HOVER);
-                Ui.text(g, this.font, String.valueOf(i + 1), x + 8, ry + 4, 14, Ui.GREY);
-                Ui.text(g, this.font, song.title, x + 26, ry + 4, half - 6, Ui.WHITE);
-                Ui.text(g, this.font, song.artist, x + 26 + half, ry + 4, w - 34 - half, Ui.GREY);
-                this.click(x + 4, from, w - 8, visible, () -> this.open(Links.search(song.title + " " + song.artist)));
-            }
-            g.disableScissor();
-            if (rows == 0) Ui.text(g, this.font, tr("no_history"), x + 8, top + 3, w - 16, Ui.GREY);
+    private int button(GuiGraphicsExtractor g, String text, int x, int y, Runnable action) {
+        int w = this.font.width(text) + 12;
+        Ui.box(g, x, y, w, 14, this.over(x, y, w, 14) ? Ui.LIGHT_GREEN : Ui.GREEN);
+        g.text(this.font, text, x + 6, y + 3, Ui.BLACK, false);
+        this.click(x, y, w, 14, action);
+        return w;
+    }
+
+    private void folder(GuiGraphicsExtractor g, int x, int y, int w, int h) {
+        this.small(g, "arrow", x + 4, y + 4, 16, tr("home"), () -> this.go(Page.HOME, null));
+        Ui.box(g, x + 21, y + 4, w - 44, 14, this.name.isFocused() ? Ui.HOVER : Ui.CARD); // here you can write the name
+        this.small(g, "close", x + w - 20, y + 4, 16, tr("delete"), this::deleteFolder);
+        Player.Now now = Player.now;
+        int bx = x + 5;
+        if (now != null && !now.title().isBlank()) bx += this.button(g, tr("put_this"), bx, y + 22, () -> this.put(Settings.Song.of(now.title(), now.artist(), ""), folder)) + 4;
+        this.button(g, tr("put_link"), bx, y + 22, this::putCopied);
+        this.songs(g, folder.songs, x, y + 40, w, y + h, "close", song -> {
+            folder.songs.remove(song);
+            Settings.save();
+            this.say(tr("removed", song.title));
+        }, "empty_folder");
+    }
+
+    private void choose(GuiGraphicsExtractor g, int x, int y, int w, int h) {
+        this.small(g, "arrow", x + 4, y + 4, 16, tr("home"), () -> this.go(Page.HOME, null));
+        Ui.text(g, this.font, chosen.title, x + 24, y + 8, w - 30, Ui.LIGHT_GREEN);
+        Ui.text(g, this.font, tr("which"), x + 7, y + 24, w - 14, Ui.WHITE);
+        List<Settings.Folder> folders = Settings.data.folders;
+        int from = y + 36, to = y + h, rows = folders.size() + 1;
+        this.scrollSongs = Math.clamp(this.scrollSongs, 0.0, Math.max(0.0, rows * ROW - (to - from)));
+        g.enableScissor(x, from, x + w, to);
+        for (int i = 0; i < rows; i++) {
+            int ry = from + i * ROW - (int) this.scrollSongs;
+            if (ry + ROW <= from || ry >= to) continue;
+            Settings.Folder f = i < folders.size() ? folders.get(i) : null;
+            this.line(g, x, w, ry, from, to, () -> {
+                Settings.Folder into = f != null ? f : this.newFolder();
+                this.go(Page.FOLDER, into);
+                this.put(chosen, into);
+            });
+            Ui.icon(g, f != null ? "folder" : "folder_add", x + 6, ry + 2, 15);
+            Ui.text(g, this.font, f != null ? f.name : tr("add_folder"), x + 26, ry + 6, w - 32, f != null ? Ui.WHITE : Ui.LIGHT_GREEN);
         }
-        if (speaking) {
-            Ui.box(g, x + 4, y + h - 18, w - 8, 15, Ui.CARD);
-            Ui.text(g, this.font, this.message, x + 10, y + h - 14, w - 20, Ui.LIGHT_GREEN);
-        }
+        g.disableScissor();
     }
 
     private void player(GuiGraphicsExtractor g, int y) {
         Player.Now now = Player.now;
         boolean on = now != null;
+        int cx = this.left + this.wide / 2, bw = Math.clamp(this.wide / 3, 80, 120), bx = cx - bw / 2, by = y + 30;
         if (on && !now.title().isBlank()) {
-            Ui.cover(g, Pictures.ofSong(now.key()), 8, y + 5, 34);
-            int room = Math.max(20, this.width / 2 - Math.clamp(this.width / 3, 100, 300) / 2 - 36 - 48); // up to the time
-            Ui.text(g, this.font, now.title(), 48, y + 12, room, Ui.WHITE);
-            Ui.text(g, this.font, now.artist(), 48, y + 24, room, Ui.GREY);
+            Ui.cover(g, Pictures.ofSong(now.key()), this.left + 5, y + 6, 28);
+            int tx = this.left + 38, room = Math.max(16, bx - 30 - tx);
+            Ui.text(g, this.font, now.title(), tx, y + 10, room, Ui.WHITE);
+            Ui.text(g, this.font, now.artist(), tx, y + 21, room, Ui.GREY);
         }
-        int cx = this.width / 2;
-        boolean overPlay = this.over(cx - 10, y + 3, 20, 20);
-        Ui.icon(g, on ? overPlay ? "circle_hover" : "circle" : "circle_off", cx - 10, y + 3, 20);
-        Ui.icon(g, on && now.playing() ? "pause" : "play", cx - 5, y + 8, 10);
-        this.click(cx - 10, y + 3, 20, 20, () -> Player.send("toggle"));
-        this.control(g, "back", cx - 32, y + 5, "back");
-        this.control(g, "next", cx + 16, y + 5, "next");
-        if (on && now.canShuffle()) this.control(g, now.shuffle() ? "shuffle_on" : "shuffle", cx - 54, y + 5, "shuffle");
-        if (on && now.canRepeat()) this.control(g, now.repeat().equals("Track") ? "repeat_one" : now.repeat().equals("List") ? "repeat_on" : "repeat", cx + 38, y + 5, "repeat");
+        boolean overPlay = this.over(cx - 9, y + 4, 18, 18);
+        Ui.icon(g, on ? overPlay ? "circle_hover" : "circle" : "circle_off", cx - 9, y + 4, 18);
+        Ui.icon(g, on && now.playing() ? "pause" : "play", cx - 4, y + 9, 8);
+        this.click(cx - 9, y + 4, 18, 18, () -> Player.send("toggle"));
+        this.small(g, "back", cx - 29, y + 5, 16, null, () -> Player.send("back"));
+        this.small(g, "next", cx + 13, y + 5, 16, null, () -> Player.send("next"));
+        if (on && now.canShuffle()) this.small(g, now.shuffle() ? "shuffle_on" : "shuffle", cx - 49, y + 5, 16, null, () -> Player.send("shuffle"));
+        if (on && now.canRepeat()) this.small(g, now.repeat().equals("Track") ? "repeat_one" : now.repeat().equals("List") ? "repeat_on" : "repeat", cx + 33, y + 5, 16, null, () -> Player.send("repeat"));
 
-        int bw = Math.clamp(this.width / 3, 100, 300), bx = cx - bw / 2, by = y + 33;
         long length = on ? now.length() : 0, position = on ? now.positionNow() : 0;
-        boolean seek = on && now.canSeek() && length > 0, overBar = seek && this.over(bx, by - 4, bw, 11);
+        boolean seek = on && now.canSeek() && length > 0, overBar = seek && this.over(bx, by - 4, bw, 10);
         Ui.bar(g, bx, by, bw, 3, length > 0 ? (double) position / length : 0.0, overBar ? Ui.LIGHT_GREEN : Ui.GREEN);
         String a = Ui.time(position), b = Ui.time(length);
-        g.text(this.font, a, bx - 5 - this.font.width(a), by - 3, Ui.GREY, false);
-        g.text(this.font, b, bx + bw + 5, by - 3, Ui.GREY, false);
-        if (seek) this.click(bx, by - 4, bw, 11, () -> Player.send("seek " + (long) (length * Math.clamp((this.mouseX - bx) / (double) bw, 0.0, 1.0))));
-    }
-
-    private void control(GuiGraphicsExtractor g, String icon, int x, int y, String command) {
-        if (this.over(x, y, 16, 16)) Ui.box(g, x, y, 16, 16, Ui.HOVER);
-        Ui.icon(g, icon, x + 3, y + 3, 10);
-        this.click(x, y, 16, 16, () -> Player.send(command));
+        g.text(this.font, a, bx - 4 - this.font.width(a), by - 3, Ui.GREY, true);
+        g.text(this.font, b, bx + bw + 4, by - 3, Ui.GREY, true);
+        if (seek) this.click(bx, by - 4, bw, 10, () -> Player.send("seek " + (long) (length * Math.clamp((this.mouseX - bx) / (double) bw, 0.0, 1.0))));
     }
 }

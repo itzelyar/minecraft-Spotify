@@ -16,6 +16,7 @@ import java.time.Duration;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -63,19 +64,25 @@ final class Links {
 
     /** Spotify tells everybody the name and the picture of a playlist that isn't private. No login. */
     static void describe(Settings.Playlist playlist, Consumer<Boolean> done) {
-        String link = playlist.link;
+        ask(playlist.link, (name, cover) -> {
+            if (name != null) {
+                playlist.name = name;
+                playlist.cover = cover;
+            }
+            done.accept(name != null);
+        });
+    }
+
+    /** The name is null when Spotify doesn't tell it. */
+    static void ask(String link, BiConsumer<String, String> done) {
         WORKER.execute(() -> {
             try {
                 JsonObject o = JsonParser.parseString(new String(get(HOME + "oembed?url=" + URLEncoder.encode(link, StandardCharsets.UTF_8)), StandardCharsets.UTF_8)).getAsJsonObject();
                 String name = o.get("title").getAsString(), cover = o.has("thumbnail_url") && !o.get("thumbnail_url").isJsonNull() ? o.get("thumbnail_url").getAsString() : "";
-                Player.later(() -> {
-                    playlist.name = name;
-                    playlist.cover = cover;
-                    done.accept(true);
-                });
+                Player.later(() -> done.accept(name, cover));
             } catch (Exception e) {
                 Tunebox.LOGGER.info("Spotify doesn't tell the name of {}: {}", link, e.toString());
-                Player.later(() -> done.accept(false));
+                Player.later(() -> done.accept(null, null));
             }
         });
     }
