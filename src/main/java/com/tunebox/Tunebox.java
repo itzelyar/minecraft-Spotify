@@ -24,6 +24,7 @@ public final class Tunebox implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         Settings.load();
+        Songs.prepare();
         KeyMapping.Category category = KeyMapping.Category.register(id("tunebox"));
         openKey = key("open", GLFW.GLFW_KEY_M, category);
         KeyMapping play = key("play", GLFW.GLFW_KEY_KP_5, category);

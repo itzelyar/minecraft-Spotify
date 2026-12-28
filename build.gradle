@@ -6,10 +6,14 @@ version = project.mod_version
 group = 'com.tunebox'
 base { archivesName = 'tunebox-fabric-26.2' }
 
+repositories { mavenCentral() }
+
 dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
     implementation "net.fabricmc:fabric-loader:${project.loader_version}"
     implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+    // reads mp3 files (JLayer, LGPL). It is packed into our jar
+    implementation(include("com.googlecode.soundlibs:jlayer:1.0.1.4")) { transitive = false }
 }
 
 processResources {

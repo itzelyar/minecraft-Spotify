@@ -32,6 +32,9 @@ final class Player {
             return this.length > 0 ? Math.clamp(p, 0, this.length) : Math.max(0, p);
         }
 
+        /** A file from the songs folder. */
+        boolean isFile() { return this.app.equals(FilePlayer.APP); }
+
         /** "Brave.SomeLongName" -> "Brave" */
         String appName() {
             String a = this.app.toLowerCase(Locale.ROOT);
@@ -42,8 +45,11 @@ final class Player {
 
     enum Status { STARTING, READY, NOT_WINDOWS, BROKEN }
 
-    /** null = nothing is playing. */
-    static volatile Now now;
+    /** What plays in the browser, or null. */
+    private static volatile Now browser;
+    /** True = the buttons are for the files from the songs folder, false = for the browser. */
+    private static boolean files, browserPlayed;
+    private static long filesSince;
     static volatile Status status = Status.STARTING;
 
     private static final BlockingQueue<String> COMMANDS = new LinkedBlockingQueue<>(20);
@@ -69,8 +75,36 @@ final class Player {
         if (p != null) p.destroy();
     }
 
+    /** The song that you hear, or null. */
+    static Now now() {
+        Now file = FilePlayer.now;
+        return files && file != null ? file : browser;
+    }
+
     /** Presses a button: toggle, pause, next, back, shuffle, repeat, or "seek 12000". */
-    static void send(String command) { COMMANDS.offer(command); }
+    static void send(String command) {
+        Now file = FilePlayer.now;
+        if (!files || file == null) {
+            COMMANDS.offer(command);
+            return;
+        }
+        if (command.equals("toggle") && !file.playing) onlyFiles();
+        FilePlayer.send(command);
+    }
+
+    /** Plays files from the songs folder. */
+    static void playFiles(List<Songs.Track> songs, int first) {
+        onlyFiles();
+        FilePlayer.play(songs, first);
+    }
+
+    /** The browser has to be quiet now. */
+    private static void onlyFiles() {
+        files = true;
+        filesSince = System.currentTimeMillis();
+        Now b = browser;
+        if (b != null && b.playing) COMMANDS.offer("pause");
+    }
 
     /** Runs this in the game's own thread. */
     static void later(Runnable what) { FOR_GAME.add(what); }
@@ -78,7 +112,13 @@ final class Player {
     /** Every game tick. */
     static void tick() {
         for (Runnable r; (r = FOR_GAME.poll()) != null; ) r.run();
-        Now n = now;
+        Now n = browser;
+        boolean plays = n != null && n.playing;
+        if (plays && !browserPlayed && files && System.currentTimeMillis() - filesSince > 2500) { // somebody has pressed play in the browser
+            FilePlayer.send("pause");
+            files = false;
+        }
+        browserPlayed = plays;
         if (n == null || !n.playing || n.title.isBlank()) return;
         long time = System.currentTimeMillis();
         if (!n.key().equals(candidate)) {
@@ -100,7 +140,7 @@ final class Player {
             } catch (Exception e) {
                 Tunebox.LOGGER.warn("The music helper has stopped", e);
             }
-            now = null;
+            browser = null;
             if (System.currentTimeMillis() - began > 120_000) tries = 0; // it did work for a long time
             try {
                 Thread.sleep(4000);
@@ -149,12 +189,12 @@ final class Player {
         switch (o.get("type").getAsString()) {
             case "song" -> {
                 status = Status.READY;
-                now = new Now(text(o, "title"), text(o, "artist"), text(o, "app"), o.get("playing").getAsBoolean(), o.get("position").getAsLong(), o.get("length").getAsLong(),
+                browser = new Now(text(o, "title"), text(o, "artist"), text(o, "app"), o.get("playing").getAsBoolean(), o.get("position").getAsLong(), o.get("length").getAsLong(),
                         o.get("canSeek").getAsBoolean(), o.get("canShuffle").getAsBoolean(), o.get("canRepeat").getAsBoolean(), o.get("shuffle").getAsBoolean(), text(o, "repeat"), System.currentTimeMillis());
             }
             case "nothing" -> {
                 status = Status.READY;
-                now = null;
+                browser = null;
             }
             case "cover" -> Pictures.song(text(o, "song"), Base64.getDecoder().decode(o.get("data").getAsString()));
             case "error" -> Tunebox.LOGGER.warn("Windows can't tell us about the music: {}", text(o, "text"));

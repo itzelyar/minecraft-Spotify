@@ -9,6 +9,7 @@ Tunebox isn't made by Spotify and isn't connected to it.
 - **M** opens a small menu that you can see through
 - Play, pause, next, back, and jump to another part of the song
 - Your playlists on the left: copy a playlist link in Spotify, then click the green **+**
+- **My files:** your own music files. Put mp3, ogg or wav files into the folder `tunebox-songs` in your Minecraft folder (next to `resourcepacks`), or click **Open folder** in the menu. One click plays a song in Minecraft. Folders in this folder work too
 - Folders: put songs together in your own folders. Click the folder button to make one, then "+ This song", or copy the link of a song and click "+ Copied link"
 - Search: type something and press Enter twice, and it opens in Brave
 - Everything that opens Brave needs a double click
@@ -28,3 +29,5 @@ Tunebox uses the same thing in Windows as the media keys on a keyboard. That's w
 ## Get the jar
 
 **Actions** tab, newest green build of "Build mod jar", download **tunebox-jar** at the bottom, unzip it, and put the jar into your `mods` folder.
+
+Tunebox contains [JLayer](http://www.javazoom.net/javalayer/javalayer.html) (LGPL) to read mp3 files.

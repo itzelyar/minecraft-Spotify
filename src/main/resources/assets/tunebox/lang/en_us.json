@@ -55,5 +55,15 @@
   "gui.tunebox.close_on": "Close when a player comes: ON",
   "gui.tunebox.close_off": "Close when a player comes: OFF",
   "gui.tunebox.player_close": "%s is close!",
-  "gui.tunebox.hurt": "Somebody hit you!"
+  "gui.tunebox.hurt": "Somebody hit you!",
+  "gui.tunebox.files": "My files",
+  "gui.tunebox.open_folder": "Open folder",
+  "gui.tunebox.folder_opened": "Put your songs in this folder",
+  "gui.tunebox.no_files": "Click \"Open folder\" and put your mp3, ogg or wav files in. They show up here by themselves. You can also drop them on this window.",
+  "gui.tunebox.dropped": "%s songs added",
+  "gui.tunebox.wrong_files": "Only mp3, ogg and wav files work",
+  "gui.tunebox.cant_play": "Can't play %s",
+  "gui.tunebox.playing_file": "Playing from your folder",
+  "gui.tunebox.paused_file": "Paused",
+  "gui.tunebox.volume": "Volume: %s%%"
 }

@@ -27,7 +27,7 @@ final class MusicHud {
             Ui.box(g, nx, ny, w, 15, 0xA0121417);
             g.text(font, note, nx + 6, ny + 4, 0xFFFF6B5E, true);
         }
-        Player.Now now = Player.now;
+        Player.Now now = Player.now();
         int place = Settings.data.box;
         if (now == null || place == Settings.OFF || MusicScreen.isOpen || now.title().isBlank()) return;
         int x = place % 2 == 0 ? 4 : g.guiWidth() - WIDTH - 4, y = place < 2 ? 4 : g.guiHeight() - HEIGHT - 4;

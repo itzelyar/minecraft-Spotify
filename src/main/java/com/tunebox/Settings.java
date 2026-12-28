@@ -47,6 +47,10 @@ final class Settings {
         /** The menu closes by itself when another player comes this close, so that you can fight. */
         boolean closeForPlayers = true;
         int closeBlocks = 16;
+        /** For the files from the songs folder. */
+        float volume = 0.7F;
+        boolean shuffle;
+        String repeat = "List";
         /** Where the small box is: 0 = top left, 1 = top right, 2 = bottom left, 3 = bottom right, 4 = off */
         int box = 0;
     }
@@ -80,6 +84,8 @@ final class Settings {
             if (f.songs == null) f.songs = new ArrayList<>();
             checkSongs(f.songs);
         }
+        if (data.repeat == null) data.repeat = "List";
+        data.volume = Float.isFinite(data.volume) ? Math.clamp(data.volume, 0.0F, 1.0F) : 0.7F;
         data.closeBlocks = Math.clamp(data.closeBlocks, 3, 64);
         for (Playlist p : data.playlists) {
             if (p.name == null) p.name = "";
