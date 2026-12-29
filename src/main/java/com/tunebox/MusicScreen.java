@@ -27,7 +27,7 @@ public final class MusicScreen extends Screen {
     static boolean isOpen;
     private static String lastSearch = "";
 
-    private enum Page { HOME, FOLDER, CHOOSE, FILES }
+    private enum Page { HOME, FOLDER, CHOOSE, FILES, PLAYED }
 
     // these stay when the menu is closed, so you can go on after a fight
     private static Page page = Page.HOME;
@@ -136,6 +136,7 @@ public final class MusicScreen extends Screen {
             if (!Files.isDirectory(place)) place = Songs.FOLDER;
             Songs.look(place);
         }
+        if (page == Page.PLAYED && this.looks++ % 60 == 0) Songs.lookPlayed();
         var me = this.minecraft.player;
         if (me == null || this.minecraft.level == null) return;
         boolean hurt = me.hurtTime > this.lastHurt, first = this.known == null;
@@ -371,6 +372,7 @@ public final class MusicScreen extends Screen {
             case FOLDER -> this.folder(g, x, y, w, room);
             case CHOOSE -> this.choose(g, x, y, w, room);
             case FILES -> this.files(g, x, y, w, room);
+            case PLAYED -> this.played(g, x, y, w, room);
         }
         if (speaking) {
             Ui.box(g, x + 3, y + h - 16, w - 6, 14, Ui.CARD);
@@ -435,7 +437,7 @@ public final class MusicScreen extends Screen {
 
         List<Settings.Folder> folders = Settings.data.folders;
         List<Settings.Playlist> playlists = Settings.data.playlists;
-        int from = y + 20, to = y + h - 3, fixed = 2, rows = fixed + folders.size() + playlists.size();
+        int from = y + 20, to = y + h - 3, fixed = 3, rows = fixed + folders.size() + playlists.size();
         this.scrollLists = Math.clamp(this.scrollLists, 0.0, Math.max(0.0, rows * ROW - (to - from)));
         g.enableScissor(x, from, x + w, to);
         for (int i = 0; i < rows; i++) {
@@ -445,7 +447,11 @@ public final class MusicScreen extends Screen {
                 this.line(g, x, w, ry, from, to, () -> this.goFiles(Songs.FOLDER));
                 Ui.icon(g, "files", x + 4, ry + 2, 15);
                 Ui.text(g, this.font, tr("files"), x + 23, ry + 6, w - 28, page == Page.FILES ? Ui.LIGHT_GREEN : Ui.WHITE);
-            } else if (i == 1) {
+            } else if (i == 1) { // everything you have played, like one long playlist
+                this.line(g, x, w, ry, from, to, () -> this.go(Page.PLAYED, null));
+                Ui.icon(g, "played", x + 4, ry + 2, 15);
+                Ui.text(g, this.font, tr("played"), x + 23, ry + 6, w - 28, page == Page.PLAYED ? Ui.LIGHT_GREEN : Ui.WHITE);
+            } else if (i == 2) {
                 this.line(g, x, w, ry, from, to, () -> this.open(Links.LIKED));
                 Ui.icon(g, "heart", x + 4, ry + 2, 15);
                 Ui.text(g, this.font, tr("liked"), x + 23, ry + 6, w - 28, Ui.WHITE);
@@ -603,14 +609,58 @@ public final class MusicScreen extends Screen {
                 this.click(x + 3, a, w - 6, b - a, () -> this.goFiles(f));
                 continue;
             }
-            int n = i - count;
-            Songs.Track track = list.tracks().get(n);
-            boolean current = now != null && now.isFile() && now.title().equals(track.title()) && now.artist().equals(track.artist());
-            int half = track.artist().isEmpty() ? w - 28 : (w - 28) * 3 / 5;
-            Ui.text(g, this.font, String.valueOf(n + 1), x + 6, ry + 3, 14, Ui.GREY);
-            Ui.text(g, this.font, track.title(), x + 20, ry + 3, half - 5, current ? Ui.LIGHT_GREEN : Ui.WHITE);
-            if (!track.artist().isEmpty()) Ui.text(g, this.font, track.artist(), x + 20 + half, ry + 3, w - 26 - half, Ui.GREY);
-            this.click(x + 3, a, w - 6, b - a, () -> Player.playFiles(list.tracks(), n));
+            this.track(g, list.tracks(), i - count, x, ry, a, b, w, null);
+        }
+        g.disableScissor();
+    }
+
+    /** One music file. One click plays it, and then the others of the same list. */
+    private void track(GuiGraphicsExtractor g, List<Songs.Track> tracks, int n, int x, int ry, int a, int b, int w, Runnable remove) {
+        Songs.Track track = tracks.get(n);
+        Player.Now now = Player.now();
+        boolean current = now != null && now.isFile() && now.title().equals(track.title()) && now.artist().equals(track.artist());
+        int half = track.artist().isEmpty() ? w - 28 : (w - 28) * 3 / 5, end = remove != null && this.over(x + 3, a, w - 6, b - a) ? 14 : 0;
+        Ui.text(g, this.font, String.valueOf(n + 1), x + 6, ry + 3, 14, Ui.GREY);
+        Ui.text(g, this.font, track.title(), x + 20, ry + 3, half - 5 - (track.artist().isEmpty() ? end : 0), current ? Ui.LIGHT_GREEN : Ui.WHITE);
+        if (!track.artist().isEmpty()) Ui.text(g, this.font, track.artist(), x + 20 + half, ry + 3, w - 26 - half - end, Ui.GREY);
+        this.click(x + 3, a, w - 6, b - a, () -> Player.playFiles(tracks, n));
+        if (end == 0) return;
+        Ui.icon(g, "close", x + w - 15, ry + 3, 7);
+        this.click(x + w - 19, a, 16, b - a, remove);
+    }
+
+    /** All files that you have played once, from all folders. Next, next, next goes through all of them. */
+    private void played(GuiGraphicsExtractor g, int x, int y, int w, int h) {
+        List<Songs.Track> tracks = Songs.played;
+        this.small(g, "arrow", x + 4, y + 4, 16, tr("home"), () -> this.go(Page.HOME, null));
+        String all = tr("play_all");
+        int bw = tracks.isEmpty() ? 0 : this.font.width(all) + 12;
+        Ui.text(g, this.font, tr("played") + (tracks.isEmpty() ? "" : " (" + tracks.size() + ")"), x + 24, y + 8, w - bw - 34, Ui.WHITE);
+        if (bw > 0) this.button(g, all, x + w - bw - 4, y + 5, () -> Player.playFiles(tracks, Settings.data.shuffle ? (int) (Math.random() * tracks.size()) : 0));
+        int from = y + 24, to = y + h;
+        if (tracks.isEmpty()) {
+            int ty = from + 2;
+            for (var line : this.font.split(Component.translatable("gui.tunebox.no_played"), w - 14)) {
+                if (ty + 9 > to) break;
+                g.text(this.font, line, x + 7, ty, Ui.GREY, true);
+                ty += 10;
+            }
+            return;
+        }
+        this.scrollSongs = Math.clamp(this.scrollSongs, 0.0, Math.max(0.0, tracks.size() * SONG_ROW - (to - from)));
+        g.enableScissor(x, from, x + w, to);
+        for (int i = 0; i < tracks.size(); i++) {
+            int ry = from + i * SONG_ROW - (int) this.scrollSongs;
+            if (ry + SONG_ROW <= from || ry >= to) continue;
+            int a = Math.max(from, ry), b = Math.min(to, ry + SONG_ROW);
+            if (this.over(x + 3, a, w - 6, b - a)) Ui.box(g, x + 3, ry, w - 6, SONG_ROW, Ui.HOVER);
+            Songs.Track track = tracks.get(i);
+            this.track(g, tracks, i, x, ry, a, b, w, () -> {
+                Settings.data.played.remove(Songs.nameOf(track.path()));
+                Settings.save();
+                Songs.lookPlayed();
+                this.say(tr("forgotten", track.title()));
+            });
         }
         g.disableScissor();
     }

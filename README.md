@@ -10,6 +10,7 @@ Tunebox isn't made by Spotify and isn't connected to it.
 - Play, pause, next, back, and jump to another part of the song
 - Your playlists on the left: copy a playlist link in Spotify, then click the green **+**
 - **My files:** your own music files. Put mp3, ogg or wav files into the folder `tunebox-songs` in your Minecraft folder (next to `resourcepacks`), or click **Open folder** in the menu. One click plays a song in Minecraft. Folders in this folder work too
+- **Played songs:** every one of your files that you play once stays in this list, no matter which folder it is in. It works like one long playlist: click any song, and next goes on through all of them. After a restart, the play and next keys go on there too. The small x takes a song out of the list, but not from your computer
 - Folders: put songs together in your own folders. Click the folder button to make one, then "+ This song", or copy the link of a song and click "+ Copied link"
 - Search: type something and press Enter twice, and it opens in Brave
 - Everything that opens Brave needs a double click

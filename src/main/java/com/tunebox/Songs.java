@@ -36,6 +36,8 @@ final class Songs {
 
     private record Known(long time, long size, Track track) {}
 
+    /** All files that you have played and that are still there. */
+    static volatile List<Track> played = List.of();
     static volatile Listing listing = new Listing(FOLDER, List.of(), List.of());
 
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(r -> Thread.ofPlatform().name("Tunebox files").daemon().unstarted(r));
@@ -50,6 +52,7 @@ final class Songs {
         } catch (IOException e) {
             Tunebox.LOGGER.warn("Can't make the folder {}", FOLDER, e);
         }
+        lookPlayed();
     }
 
     static boolean isSong(Path file) {
@@ -82,6 +85,26 @@ final class Songs {
             } finally {
                 BUSY.set(false);
             }
+        });
+    }
+
+    /** How a file is written down: the same on every computer, and it still works when you move the Minecraft folder. */
+    static String nameOf(Path file) { return FOLDER.relativize(file).toString().replace('\\', '/'); }
+
+    /** Finds the files of the list "Played songs". A file that is gone is left out, and comes back when the file comes back. */
+    static void lookPlayed() {
+        List<String> names = List.copyOf(Settings.data.played);
+        WORKER.execute(() -> {
+            List<Track> tracks = new ArrayList<>();
+            for (String name : names) {
+                try {
+                    Path p = FOLDER.resolve(name).normalize();
+                    if (p.startsWith(FOLDER) && isSong(p) && Files.isRegularFile(p)) tracks.add(track(p));
+                } catch (IOException | RuntimeException e) {
+                    Tunebox.LOGGER.debug("Can't look at {}", name, e);
+                }
+            }
+            played = List.copyOf(tracks);
         });
     }
 

@@ -28,6 +28,8 @@ final class FilePlayer {
     private static Sound sound;
     private static SourceDataLine line;
     private static boolean playing;
+    /** This song is already in the list "Played songs". */
+    private static boolean remembered;
     private static long told;
 
     private FilePlayer() {}
@@ -126,6 +128,7 @@ final class FilePlayer {
     private static void step() throws Exception {
         short[] piece = sound.read();
         if (piece == null) {
+            remember(); // a very short one
             line.drain();
             String repeat = Settings.data.repeat;
             if (repeat.equals("Track")) {
@@ -156,6 +159,7 @@ final class FilePlayer {
     private static void open() {
         Songs.Track track = songs.get(ORDER.get(index));
         close();
+        remembered = false;
         try {
             sound = Sound.open(track.path());
             AudioFormat format = new AudioFormat(sound.rate(), 16, sound.channels(), true, false);
@@ -170,6 +174,13 @@ final class FilePlayer {
         byte[] cover = Songs.readTag(track.path()).cover();
         if (cover != null) Pictures.song(track.title() + "|" + track.artist(), cover);
         tell(true);
+    }
+
+    private static void remember() {
+        if (remembered) return;
+        remembered = true;
+        String file = Songs.nameOf(songs.get(ORDER.get(index)).path());
+        Player.later(() -> Settings.played(file));
     }
 
     private static void close() {
@@ -200,7 +211,10 @@ final class FilePlayer {
         long time = System.currentTimeMillis();
         if (sound == null || line == null || !atOnce && time - told < 250) return;
         told = time;
-        if (playing && sound.position() > 3000) failed = 0;
+        if (playing && sound.position() > 3000) {
+            failed = 0;
+            remember(); // a song that was skipped at once doesn't count
+        }
         Songs.Track track = songs.get(ORDER.get(index));
         long waiting = (long) (line.getBufferSize() - line.available()) * 1000 / line.getFormat().getFrameSize() / sound.rate(); // read, but not heard yet
         now = new Player.Now(track.title(), track.artist(), APP, playing, Math.max(0, sound.position() - waiting), sound.length(), true, true, true, Settings.data.shuffle, Settings.data.repeat, time);

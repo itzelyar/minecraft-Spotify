@@ -65,5 +65,9 @@
   "gui.tunebox.cant_play": "Can't play %s",
   "gui.tunebox.playing_file": "Playing from your folder",
   "gui.tunebox.paused_file": "Paused",
-  "gui.tunebox.volume": "Volume: %s%%"
+  "gui.tunebox.volume": "Volume: %s%%",
+  "gui.tunebox.played": "Played songs",
+  "gui.tunebox.play_all": "Play all",
+  "gui.tunebox.no_played": "Play a song from \"My files\" once, and it stays here. Then you can play all of them like one playlist.",
+  "gui.tunebox.forgotten": "Out of the list: %s"
 }

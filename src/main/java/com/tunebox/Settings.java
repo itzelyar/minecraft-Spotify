@@ -44,6 +44,9 @@ final class Settings {
         List<Playlist> playlists = new ArrayList<>();
         List<Song> history = new ArrayList<>();
         List<Folder> folders = new ArrayList<>();
+        /** Every file from the songs folder that you have played, the first one first: "Chill mix/song.mp3" */
+        List<String> played = new ArrayList<>();
+        String lastPlayed = "";
         /** The menu closes by itself when another player comes this close, so that you can fight. */
         boolean closeForPlayers = true;
         int closeBlocks = 16;
@@ -84,6 +87,9 @@ final class Settings {
             if (f.songs == null) f.songs = new ArrayList<>();
             checkSongs(f.songs);
         }
+        if (data.played == null) data.played = new ArrayList<>();
+        data.played.removeIf(s -> s == null || s.isBlank());
+        if (data.lastPlayed == null) data.lastPlayed = "";
         if (data.repeat == null) data.repeat = "List";
         data.volume = Float.isFinite(data.volume) ? Math.clamp(data.volume, 0.0F, 1.0F) : 0.7F;
         data.closeBlocks = Math.clamp(data.closeBlocks, 3, 64);
@@ -108,6 +114,16 @@ final class Settings {
         } catch (Exception e) {
             Tunebox.LOGGER.warn("Can't save {}", FILE, e);
         }
+    }
+
+    /** You have played this file: from now on it is in the list. */
+    static void played(String file) {
+        boolean added = !data.played.contains(file);
+        if (!added && data.lastPlayed.equals(file)) return;
+        if (added) data.played.add(file);
+        data.lastPlayed = file;
+        save();
+        if (added) Songs.lookPlayed();
     }
 
     static void heard(String title, String artist) {

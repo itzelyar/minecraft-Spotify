@@ -84,12 +84,24 @@ final class Player {
     /** Presses a button: toggle, pause, next, back, shuffle, repeat, or "seek 12000". */
     static void send(String command) {
         Now file = FilePlayer.now;
+        if (file == null && browser == null && playAgain(command)) return;
         if (!files || file == null) {
             COMMANDS.offer(command);
             return;
         }
         if (command.equals("toggle") && !file.playing) onlyFiles();
         FilePlayer.send(command);
+    }
+
+    /** Nothing is open: play, next and back go on with the songs that you have played before. */
+    private static boolean playAgain(String command) {
+        List<Songs.Track> songs = Songs.played;
+        if (songs.isEmpty() || !List.of("toggle", "next", "back").contains(command)) return false;
+        int last = 0;
+        for (int i = 0; i < songs.size(); i++) if (Songs.nameOf(songs.get(i).path()).equals(Settings.data.lastPlayed)) last = i;
+        int step = command.equals("next") ? 1 : command.equals("back") ? -1 : 0;
+        playFiles(songs, Math.floorMod(last + step, songs.size()));
+        return true;
     }
 
     /** Plays files from the songs folder. */
