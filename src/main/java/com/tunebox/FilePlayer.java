@@ -217,6 +217,6 @@ final class FilePlayer {
         }
         Songs.Track track = songs.get(ORDER.get(index));
         long waiting = (long) (line.getBufferSize() - line.available()) * 1000 / line.getFormat().getFrameSize() / sound.rate(); // read, but not heard yet
-        now = new Player.Now(track.title(), track.artist(), APP, playing, Math.max(0, sound.position() - waiting), sound.length(), true, true, true, Settings.data.shuffle, Settings.data.repeat, time);
+        now = new Player.Now(track.title(), track.artist(), APP, playing, Math.max(0, sound.position() - waiting), sound.length(), true, true, true, Settings.data.shuffle, Settings.data.repeat, true, time);
     }
 }

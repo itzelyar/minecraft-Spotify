@@ -15,7 +15,7 @@ Tunebox isn't made by Spotify and isn't connected to it.
 - Search: type something and press Enter twice, and it opens in Brave
 - Everything that opens Brave needs a double click
 - The menu closes by itself when another player comes close (16 blocks, and you can see him) or when somebody hits you. The sword button turns this on or off, and the distance is in `config/tunebox/tunebox.json`
-- A list of the songs you heard last
+- **Click a song to go to it:** Tunebox remembers in which order your songs came. Click one in the list on the first page, and it presses back or next for you as often as needed. `-2` means two songs back, `+3` three songs on. When you have heard a playlist once, you can go to every song in it, also after a restart. Songs without a number are from somewhere else and open in the browser with a double click. With shuffle on, the way can change
 - A small box on the screen with the song. Move it or turn it off with the button at the top right of the menu
 - Numpad **5** = play / pause, **6** = next song, **4** = last song. You can change all keys in the Minecraft controls
 

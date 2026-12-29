@@ -17,7 +17,7 @@
   "gui.tunebox.added_private": "Added, but Spotify hides the name",
   "gui.tunebox.removed": "Removed %s",
   "gui.tunebox.opened": "Opened! Press play in Brave",
-  "gui.tunebox.history": "Heard last",
+  "gui.tunebox.history": "Click a song to go to it",
   "gui.tunebox.no_history": "Songs that you hear will be here",
   "gui.tunebox.playing": "Playing in %s",
   "gui.tunebox.paused": "Paused in %s",
@@ -69,5 +69,9 @@
   "gui.tunebox.played": "Played songs",
   "gui.tunebox.play_all": "Play all",
   "gui.tunebox.no_played": "Play a song from \"My files\" once, and it stays here. Then you can play all of them like one playlist.",
-  "gui.tunebox.forgotten": "Out of the list: %s"
+  "gui.tunebox.forgotten": "Out of the list: %s",
+  "gui.tunebox.jump_back": "Going to %s (%s back)",
+  "gui.tunebox.jump_next": "Going to %s (%s next)",
+  "gui.tunebox.jump_ad": "There is an ad, I go on after it",
+  "gui.tunebox.jump_lost": "Can't get to %s from here"
 }

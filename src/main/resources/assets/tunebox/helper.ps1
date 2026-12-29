@@ -98,7 +98,7 @@ while ($true) {
         Send @{
             type = 'song'; title = "$($p.Title)"; artist = "$($p.Artist)"; album = "$($p.AlbumTitle)"; app = "$($session.SourceAppUserModelId)"
             playing = $playing; position = [long]$position; length = [long]$length
-            canSeek = [bool]$info.Controls.IsPlaybackPositionEnabled; canShuffle = [bool]$info.Controls.IsShuffleEnabled; canRepeat = [bool]$info.Controls.IsRepeatEnabled
+            canNext = [bool]$info.Controls.IsNextEnabled; canSeek = [bool]$info.Controls.IsPlaybackPositionEnabled; canShuffle = [bool]$info.Controls.IsShuffleEnabled; canRepeat = [bool]$info.Controls.IsRepeatEnabled
             shuffle = ($info.IsShuffleActive -eq $true); repeat = "$($info.AutoRepeatMode)"
         }
         # the picture sometimes comes a moment later than the name

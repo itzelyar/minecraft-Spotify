@@ -48,7 +48,7 @@ public final class MusicScreen extends Screen {
     private final List<Button> buttons = new ArrayList<>();
     private EditBox search, name;
     private double scrollLists, scrollSongs;
-    private String message = "";
+    private String message = "", scrolledTo = "";
     private long messageUntil;
     private int left, top, wide, high, side;
     private int mouseX, mouseY;
@@ -120,6 +120,7 @@ public final class MusicScreen extends Screen {
         page = to;
         folder = which;
         this.scrollSongs = 0.0;
+        this.scrolledTo = "";
         this.setFocused(null);
         this.name.setValue(which == null ? "" : which.name);
         this.name.moveCursorToStart(false);
@@ -175,6 +176,12 @@ public final class MusicScreen extends Screen {
         if (now != null && now.playing()) Player.send("pause");
         Links.open(link);
         this.say(tr("opened"));
+    }
+
+    /** Goes to this song with next and back when we know the way. If not, it opens in the browser. */
+    private void pick(Settings.Song song) {
+        if (Jumper.distance(song) != null) Jumper.to(song);
+        else this.open(song.page());
     }
 
     private void doSearch() {
@@ -505,10 +512,14 @@ public final class MusicScreen extends Screen {
             boolean over = this.over(x + 3, a, w - 6, b - a);
             if (over) Ui.box(g, x + 3, ry, w - 6, SONG_ROW, Ui.HOVER);
             int end = over ? 14 : 0;
-            Ui.text(g, this.font, String.valueOf(i + 1), x + 6, ry + 3, 14, Ui.GREY);
-            Ui.text(g, this.font, song.title, x + 20, ry + 3, half - 5 - (song.artist.isEmpty() ? end : 0), Ui.WHITE);
+            // -2 = two songs back, +3 = three songs on, nothing = it opens in the browser
+            Integer distance = Jumper.distance(song);
+            boolean here = distance != null && distance == 0, target = Jumper.isTarget(song);
+            if (here) Ui.icon(g, "here", x + 7, ry + 3, 8);
+            else if (distance != null) Ui.text(g, this.font, distance > 0 ? "+" + distance : String.valueOf(distance), x + 3, ry + 3, 20, target ? Ui.LIGHT_GREEN : Ui.GREY);
+            Ui.text(g, this.font, song.title, x + 23, ry + 3, half - 8 - (song.artist.isEmpty() ? end : 0), here || target ? Ui.LIGHT_GREEN : distance != null ? Ui.WHITE : Ui.GREY);
             if (!song.artist.isEmpty()) Ui.text(g, this.font, song.artist, x + 20 + half, ry + 3, w - 26 - half - end, Ui.GREY);
-            this.click(x + 3, a, w - 6, b - a, () -> this.open(song.page()));
+            this.click(x + 3, a, w - 6, b - a, () -> this.pick(song));
             if (over) {
                 Ui.icon(g, icon, x + w - 16, ry + 2, 10);
                 this.click(x + w - 19, a, 16, b - a, () -> button.accept(song));
@@ -544,7 +555,17 @@ public final class MusicScreen extends Screen {
         }
         int from = y + size + 13;
         Ui.text(g, this.font, tr("history"), x + 6, from, w - 12, Ui.WHITE);
-        this.songs(g, Settings.data.history, x, from + 11, w, y + h, "folder_add", this::choose, "no_history");
+        // first the songs that we can go to, in the order of the playlist, and then the older ones
+        List<Settings.Song> list = new ArrayList<>();
+        if (Player.browser() != null) list.addAll(Settings.data.line);
+        Set<String> there = new HashSet<>();
+        for (Settings.Song s : list) there.add(s.title + "|" + s.artist);
+        for (Settings.Song s : Settings.data.history) if (!there.contains(s.title + "|" + s.artist)) list.add(s);
+        if (!Jumper.current().equals(this.scrolledTo)) { // a new song: show it in the middle
+            this.scrolledTo = Jumper.current();
+            this.scrollSongs = Jumper.place() * SONG_ROW - (y + h - from - 11 - SONG_ROW) / 2.0;
+        }
+        this.songs(g, list, x, from + 11, w, y + h, "folder_add", this::choose, "no_history");
     }
 
     private int button(GuiGraphicsExtractor g, String text, int x, int y, Runnable action) {

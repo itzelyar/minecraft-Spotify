@@ -24,7 +24,7 @@ import java.util.concurrent.LinkedBlockingQueue;
  */
 final class Player {
     /** The song that is playing. time = when we have heard about it, so we can count the seconds ourselves. */
-    record Now(String title, String artist, String app, boolean playing, long position, long length, boolean canSeek, boolean canShuffle, boolean canRepeat, boolean shuffle, String repeat, long time) {
+    record Now(String title, String artist, String app, boolean playing, long position, long length, boolean canSeek, boolean canShuffle, boolean canRepeat, boolean shuffle, String repeat, boolean canNext, long time) {
         String key() { return this.title + "|" + this.artist; }
 
         long positionNow() {
@@ -86,11 +86,25 @@ final class Player {
         Now file = FilePlayer.now;
         if (file == null && browser == null && playAgain(command)) return;
         if (!files || file == null) {
+            if (command.equals("next")) Jumper.button(1);
+            if (command.equals("back")) Jumper.button(-1);
             COMMANDS.offer(command);
             return;
         }
         if (command.equals("toggle") && !file.playing) onlyFiles();
         FilePlayer.send(command);
+    }
+
+    static Now browser() { return browser; }
+
+    /** A button for the browser only. */
+    static void press(String command) { COMMANDS.offer(command); }
+
+    /** The files have to be quiet now. */
+    static void useBrowser() {
+        Now file = FilePlayer.now;
+        if (file != null && file.playing) FilePlayer.send("pause");
+        files = false;
     }
 
     /** Nothing is open: play, next and back go on with the songs that you have played before. */
@@ -125,6 +139,7 @@ final class Player {
     static void tick() {
         for (Runnable r; (r = FOR_GAME.poll()) != null; ) r.run();
         Now n = browser;
+        Jumper.tick(n);
         boolean plays = n != null && n.playing;
         if (plays && !browserPlayed && files && System.currentTimeMillis() - filesSince > 2500) { // somebody has pressed play in the browser
             FilePlayer.send("pause");
@@ -202,7 +217,7 @@ final class Player {
             case "song" -> {
                 status = Status.READY;
                 browser = new Now(text(o, "title"), text(o, "artist"), text(o, "app"), o.get("playing").getAsBoolean(), o.get("position").getAsLong(), o.get("length").getAsLong(),
-                        o.get("canSeek").getAsBoolean(), o.get("canShuffle").getAsBoolean(), o.get("canRepeat").getAsBoolean(), o.get("shuffle").getAsBoolean(), text(o, "repeat"), System.currentTimeMillis());
+                        o.get("canSeek").getAsBoolean(), o.get("canShuffle").getAsBoolean(), o.get("canRepeat").getAsBoolean(), o.get("shuffle").getAsBoolean(), text(o, "repeat"), !o.has("canNext") || o.get("canNext").getAsBoolean(), System.currentTimeMillis());
             }
             case "nothing" -> {
                 status = Status.READY;

@@ -44,6 +44,10 @@ final class Settings {
         List<Playlist> playlists = new ArrayList<>();
         List<Song> history = new ArrayList<>();
         List<Folder> folders = new ArrayList<>();
+        /** The songs of the browser in the order in which they came, so that we can go to each of them with next and back. */
+        List<Song> line = new ArrayList<>();
+        /** The same for playlists that you have heard before. */
+        List<List<Song>> oldLines = new ArrayList<>();
         /** Every file from the songs folder that you have played, the first one first: "Chill mix/song.mp3" */
         List<String> played = new ArrayList<>();
         String lastPlayed = "";
@@ -81,6 +85,11 @@ final class Settings {
         data.playlists.removeIf(p -> p == null || p.link == null || Links.clean(p.link) == null);
         if (data.folders == null) data.folders = new ArrayList<>();
         checkSongs(data.history);
+        if (data.line == null) data.line = new ArrayList<>();
+        checkSongs(data.line);
+        if (data.oldLines == null) data.oldLines = new ArrayList<>();
+        data.oldLines.removeIf(l -> l == null);
+        data.oldLines.forEach(Settings::checkSongs);
         data.folders.removeIf(f -> f == null);
         for (Folder f : data.folders) {
             if (f.name == null) f.name = "";
