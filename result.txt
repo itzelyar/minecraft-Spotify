@@ -1,0 +1,46 @@
+joined True
+WINDOW=4194312
+X=2
+Y=40
+WIDTH=1098
+HEIGHT=615
+SCREEN=0
+
+start Song Four ['Four']
+heard 4 songs: Song Seven ['Four', 'Five', 'Six', 'Seven']
+3 back: {'clicked': 'Four', 'real': 'Song Four', 'pressed': ['back', 'back', 'back', 'back'], 'line': ['Four', 'Five', 'Six', 'Seven']}
+2 next: {'clicked': 'Six', 'real': 'Song Six', 'pressed': ['next', 'next'], 'line': ['Four', 'Five', 'Six', 'Seven']}
+late in the song, 1 back: {'clicked': 'Five', 'real': 'Song Five', 'pressed': ['back', 'back'], 'line': ['Four', 'Five', 'Six', 'Seven']}
+normal back button twice: Song Four ['Four', 'Five', 'Six', 'Seven']
+back to a song that was never heard: Song Three ['Three', 'Four', 'Five', 'Six', 'Seven']
+to the end: {'clicked': 'Seven', 'real': 'Song Seven', 'pressed': ['next', 'next', 'next', 'next'], 'line': ['Three', 'Four', 'Five', 'Six', 'Seven']}
+clicked two times on Three: Song Three
+ad is not a song: ['Three', 'Four', 'Five', 'Six', 'Seven']
+clicked while there was an ad: Song Six ['back', 'back', 'next', 'next', 'next', '']
+other playlist: Other Y ['Three', 'Four', 'Five', 'Six', 'X', 'Y']
+to a song of the first playlist: {'clicked': 'Six', 'real': 'Other X', 'pressed': ['back', 'back', 'back', 'back', 'back'], 'line': ['X', 'Y']}
+old lines [['Three', 'Four', 'Five', 'Six'], ['Three', 'Four', 'Five', 'Six', 'Seven']]
+in the new playlist it still works: {'clicked': 'Y', 'real': 'Other Y', 'pressed': ['next'], 'line': ['X', 'Y']}
+first playlist again: Song Five ['Three', 'Four', 'Five', 'Six']
+and jump: {'clicked': 'Three', 'real': 'Song Three', 'pressed': ['back', 'back', 'back'], 'line': ['Three', 'Four', 'Five', 'Six']}
+was Song Three (paused) -> menu closed at once: Song Six
+file: 441 Hz, peak 1942
+from a file to the same browser song: {'clicked': 'Six', 'real': 'Song Six', 'pressed': ['toggle'], 'line': ['Three', 'Four', 'Five', 'Six']} silence
+file: 440 Hz, peak 1942 Song Six (paused)
+from a file to another browser song: {'clicked': 'Four', 'real': 'Song Four', 'pressed': ['back', 'back', 'back'], 'line': ['Three', 'Four', 'Five', 'Six']} silence
+game started again: Song Four ['Three', 'Four', 'Five', 'Six']
+jump at once: {'clicked': 'Six', 'real': 'Song Six', 'pressed': ['next', 'next'], 'line': ['Three', 'Four', 'Five', 'Six']}
+      }
+    ]
+  ],
+  "played": [
+    "a one.mp3"
+  ],
+  "lastPlayed": "a one.mp3",
+  "closeForPlayers": true,
+  "closeBlocks": 16,
+  "volume": 0.7,
+  "shuffle": false,
+  "repeat": "List",
+  "box": 0
+}

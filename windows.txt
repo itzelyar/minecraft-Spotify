@@ -1,0 +1,4 @@
+runner      5261  0.0  0.0   2912  2008 ?        S    16:39   0:00 /bin/sh -c Xvfb :9 -screen 0 1100x640x24 +extension GLX >/dev/null 2>&1
+runner      5263  0.4  0.3 199128 65088 ?        S    16:39   0:00 Xvfb :9 -screen 0 1100x640x24 +extension GLX
+runner      5501  0.0  0.0   7964  3608 ?        S    16:39   0:00 bash -c xwininfo -root -tree | head -30 > shots/windows.txt; ps aux | grep -i xvfb | cut -c1-200 >> shots/windows.txt
+runner      5505  0.0  0.0   7148  2444 ?        S    16:39   0:00 grep -i xvfb
